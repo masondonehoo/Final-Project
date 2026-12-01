@@ -1,0 +1,15 @@
+project:
+  type: website
+  output-dir: docs
+
+website:
+  title: "ST 558 Final Project"
+  navbar:
+    left:
+      - href: index.qmd
+        text: Modeling Vignette
+
+format:
+  html:
+    theme: flatly
+    toc: true
