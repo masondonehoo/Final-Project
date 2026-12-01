@@ -1,0 +1,32 @@
+---
+title: "ST 558 Final Project"
+author: "Mason Donehoo"
+format: html
+editor: visual
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE
+)
+```
+
+#Introduction 
+
+For my final project for ST 558, I will be analyzing play-by-play data from the 2020-2021 NBA regular season, sourced from [Kaggle NBA Play-by-Play dataset](https://www.kaggle.com/datasets/schmadam97/nba-playbyplay-data-20182019/data) that I cleaned in Project 2 (`nba_cleaned.rds`). Basketball was the first sport I really got into when I was growing up, and the statistical analysis that is possible in the sport is one of the reasons I wanted to pursue a Statistics degree when I started college.
+
+To make predictions realistic, I will restrict the predictors to information available before the shot outcome is known. These include:
+
+- `ShotDist`: Distance of the shot attempt in feet.
+- `ShotType`: Type of shot attempted.
+- `SecLeft`: Time remaining in the quarter when the shot was attempted
+- `ScoreDiff`: Score differential at time when shot was attempted calculated by `HomeScore` - `AwayScore`.
+- `QuarterLabel`: What quarter the shot was attempted in.
+
+#Data Preparation
+
+
+
+
