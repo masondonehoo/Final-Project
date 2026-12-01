@@ -82,3 +82,89 @@ nba_test <- testing(nba_split)
 nba_folds <- vfold_cv(nba_train, v=5, strata = ShotOutcome)
 ```
 
+## Choice of Evaluation Metric
+As `ShotOutcome` is a binary categorical variable, I will use log-loss as the primary metric for selecting the best model. I'm using log-loss because:
+
+- A shot's expected make probability is more informative than a simple make/miss label. For example, a 3-point shot has a ~35% chance of going in whereas a dunk has a ~90% chance of going in.
+- Log-loss evaluates the predicted probability distribution and heavily penalizes confident wrong predictions. Thus, models whose predicted probabilities closely match true make frequencies are rewarded. 
+
+```{r}
+nba_recipe <- recipe(
+  ShotOutcome ~ ShotDist + ShotType + SecLeft + ScoreDiff 
+  + QuarterLabel,
+  data = nba_train) %>%
+  step_novel(all_nominal_predictors())
+
+#Defining metric set. mn_log_loss computes logarithmic loss of classification model, roc_auc computes area under ROC curce, accuracy checks models predictions
+model_metrics <- metric_set(mn_log_loss, roc_auc, accuracy)
+```
+
+I can now move onto my tree based method. As `ShotOutcome` is a categorical variable, I will use a Classification Tree Model.
+
+# Classification Tree Model
+
+## What is a Classification Tree?
+
+A classification tree is used to predict a qualitative response. We split the predictor space into regions, make our prediction based on which bin an observation appears in, while using the most prevalent class as the prediction. 
+
+To predict a new shot, the observation travels down the tree according to the predictor values until it reaches a terminal leaf node. The predicted class probabilities are the proportions of make and miss training observations in the particular leaf. 
+
+Classification trees capture non-linear relationships and interactions between predictors without feature scaling.
+
+```{r}
+#Specify classification tree
+tree_spec <- decision_tree(
+  cost_complexity = tune(),
+  tree_depth = tune(),
+  min_n = tune()
+) %>%
+  set_engine('rpart') %>%
+  set_mode('classification')
+
+#Combine recipe and tree spec into workflow
+tree_wf <- workflow() %>%
+  add_recipe(nba_recipe) %>%
+  add_model(tree_spec)
+
+#Build hyperparameter grid
+tree_grid <- grid_regular(
+  cost_complexity(range = c(-5,-1)),
+  tree_depth(range=c(3L,12L)),
+  min_n(range=c(10L,40L)),
+  levels = c(5,4,2)
+)
+
+#Tune classification tree with 5-fold Cross-Validation
+tree_res <- tune_grid(
+  tree_wf,
+  resamples = nba_folds,
+  grid = tree_grid,
+  metrics = model_metrics
+)
+
+#Visualize Cross Validation across grid
+autoplot(tree_res, metric = "mn_log_loss") +
+  labs(title = "Classification Tree 5-Fold Cross-Validation Log-Loss
+       Across Tuning Grid") +
+  theme_minimal()
+```
+
+Now I want to find the top-performing classification tree hyperparameter combinations and select the best one based on cross-validated `mn_log_loss`
+
+```{r}
+#Look at the 5 best tree configurations and choose the best one
+show_best(tree_res, metric = "mn_log_loss", n = 5)
+best_tree_params <- select_best(tree_res, metric = "mn_log_loss")
+best_tree_params
+
+#Finalizing tree workflow
+tree_final_wf <- finalize_workflow(tree_wf, best_tree_params)
+tree_last_fit <- last_fit(
+  tree_final_wf,
+  split = nba_split,
+  metrics = model_metrics
+)
+
+collect_metrics(tree_last_fit)
+```
+
