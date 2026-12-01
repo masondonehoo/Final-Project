@@ -13,7 +13,7 @@ knitr::opts_chunk$set(
 )
 ```
 
-#Introduction 
+# Introduction
 
 For my final project for ST 558, I will be analyzing play-by-play data from the 2020-2021 NBA regular season, sourced from [Kaggle NBA Play-by-Play dataset](https://www.kaggle.com/datasets/schmadam97/nba-playbyplay-data-20182019/data) that I cleaned in Project 2 (`nba_cleaned.rds`). Basketball was the first sport I really got into when I was growing up, and the statistical analysis that is possible in the sport is one of the reasons I wanted to pursue a Statistics degree when I started college.
 
@@ -25,8 +25,60 @@ To make predictions realistic, I will restrict the predictors to information ava
 - `ScoreDiff`: Score differential at time when shot was attempted calculated by `HomeScore` - `AwayScore`.
 - `QuarterLabel`: What quarter the shot was attempted in.
 
-#Data Preparation
+# Data Preparation
 
+First I'll setup the `R` packages required and load in my `nba_cleaned.rds` file.
 
+```{r echo= FALSE}
+library(tidyverse)
+library(tidymodels)
+library(rpart)
+library(ranger)
+library(bundle)
 
+nba_raw <- readRDS('nba_cleaned.rds')
+```
+
+Now I'm saving the response variable and the 5 predictor variables, while also dropping any missing values, and encoding all categorical variables as factors.
+
+```{r}
+nba_model_data <- nba_raw %>%
+  #Selecting variables for modeling dataset
+  select(ShotOutcome, ShotDist, ShotType, SecLeft, ScoreDiff, 
+         QuarterLabel) %>%
+  drop_na() %>%
+  #Saving categorical variables as factors
+  mutate(ShotOutcome = factor(ShotOutcome, levels = c("make", 
+                                                      "miss")),
+         ShotType = factor(ShotType),
+         QuarterLabel = factor(QuarterLabel, levels = c("Q1", "Q2",
+                                                        "Q3", "Q4",
+                                                        "OT1", 
+                                                        "OT2"))
+         ) %>%
+  #Getting rid of levels that aren't in the dataset
+  droplevels()
+
+head(nba_model_data)
+```
+
+# Data Splitting, Cross-Validation, and Metric Selection
+
+## Train/Test Split and 5-Fold Cross-Validation
+
+I will split the dataset into a 70% training set and a 30% test set stratified by `ShotOutcome`. After splitting the data, I will create 5-fold cross-validation folds to tune the hyperparameters for each model family.
+
+```{r}
+#Setting seed for reproducibility
+set.seed(020104)
+
+#Separating 70% of data into training set, 30% into testing set
+nba_split <- initial_split(nba_model_data, prop = .7, 
+                           strata = ShotOutcome)
+nba_train <- training(nba_split)
+nba_test <- testing(nba_split)
+
+#Saving 5-fold cross-validation folds
+nba_folds <- vfold_cv(nba_train, v=5, strata = ShotOutcome)
+```
 
