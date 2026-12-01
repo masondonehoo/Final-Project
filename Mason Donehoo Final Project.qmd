@@ -111,6 +111,8 @@ To predict a new shot, the observation travels down the tree according to the pr
 
 Classification trees capture non-linear relationships and interactions between predictors without feature scaling.
 
+## Fitting Classification Tree
+
 ```{r}
 #Specify classification tree
 tree_spec <- decision_tree(
@@ -166,5 +168,106 @@ tree_last_fit <- last_fit(
 )
 
 collect_metrics(tree_last_fit)
+```
+
+# Random Forest Model
+
+## What is a Random Forest Model and Why Use it Over a Basic Tree?
+
+A random forest model creates multiple classification trees from bootstrap samples and averages the results across all trees in a way for a final prediction.
+
+The biggest issue with a basic tree is high variance, but a random forest model introduces two sources of randomness to reduce variance: bootstrap sampling and random feature subsampling using `mtry`
+
+-Bootstrap Sampling: Each tree in the forest is trained on a different bootstrap sample of the training data, rather than just using one bootstrap sample.
+-Random Feature Subsampling: At each split in each tree, only a random subset of `mtry` predictors are allowed to be used rather than all predictors.
+
+In a basic tree one predictor will dominate the others and is almost always at the top of the tree. Randomly forcing each split to `mtry` predictors reduces the correlation across the forest, reducing prediction variance and producing smoother probabilities than a basic tree.
+
+## Fitting Random Forest Model
+
+```{r}
+#Specifying random forest with tunable mtry and min_n
+rf_spec <- rand_forest(
+  mtry = tune(),
+  trees = 200,
+  min_n = tune()
+) %>%
+  set_engine("ranger", importance = "impurity") %>%
+  set_mode("classification")
+
+#Combining recipe and random forest spec into workflow
+rf_wf <- workflow() %>%
+  add_recipe(nba_recipe) %>%
+  add_model(rf_spec) 
+
+#Tuning grid across all mtry values
+rf_grid <- grid_regular(
+  mtry(range = c(1L,5L)),
+  min_n(range=c(10L,50L)),
+  levels = c(5,3)
+)
+
+#Tuning random forest using 5-Fold Cross Validation
+rf_res <- tune_grid(
+  rf_wf,
+  resamples = nba_folds,
+  grid = rf_grid,
+  metrics = model_metrics
+)
+
+#Visualizing Cross Validation log-loss across grid
+autoplot(rf_res, metric = "mn_log_loss") +
+  labs(title = "Random Forest 5-Fold Cross Validation Log-Loss
+       Across mtry and min_n")
+```
+
+Finding the best random forest tuning configuration, finalizing best random forest workflow, evaluating on 30% test set
+
+```{r}
+#Show best 5 random forest configurations and choose the best
+show_best(rf_res, metric = "mn_log_loss", n = 5)
+best_rf_params <- select_best(rf_res, metric = "mn_log_loss")
+best_rf_params
+
+#Finalize random forest workflow and evaluate on test set
+rf_final_wf <- finalize_workflow(rf_wf, best_rf_params)
+rf_final_fit <- last_fit(
+  rf_final_wf,
+  split = nba_split,
+  metrics = model_metrics
+)
+
+collect_metrics(rf_final_fit)
+```
+
+Plotting variable importance based on fitted random forest
+```{r}
+#Extract impurity based variable importance
+rf_engine <- extract_fit_engine(rf_final_fit)
+
+#Plotting variable importance
+tibble(
+  Variable = names(rf_engine$variable.importance),
+  Importance = as.numeric(rf_engine$variable.importance)
+) %>%
+  ggplot(aes(x=reorder(Variable,Importance), y = Importance)) +
+  geom_col(fill = "slateblue") +
+  coord_flip() +
+  labs(title = "Random Forest Variable Importance", x = "Predictor",
+       y = "Importance") +
+  theme_minimal()
+```
+
+# Final Model Selection and Refitting
+
+Comparing the best tuned Classification Tree and Random Forest on the 30% test set across tracked metrics
+
+```{r}
+comparison_tbl <- bind_rows(
+  collect_metrics(tree_last_fit) %>% 
+    mutate(Model = "Classification"),
+  collect_metrics(rf_final_fit) %>% mutate(Model = "Random Forest")
+) %>%
+  select(Model, .metric, .estimate) %>%
 ```
 
