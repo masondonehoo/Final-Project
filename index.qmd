@@ -151,6 +151,8 @@ autoplot(tree_res, metric = "mn_log_loss") +
   theme_minimal()
 ```
 
+As we can see from the plot, when `min_n = 10` and `cost_complexity` is small, trees with higher depth have much higher log-loss values because they create small leaves that are overconfident. By using a lower tree depth, higher `min_n` or using `cost_complexity = 1e-03`, overfitting is eliminated and we get the smallest cross validation log-loss of ~0.65.
+
 Now I want to find the top-performing classification tree hyperparameter combinations and select the best one based on cross-validated `mn_log_loss`
 
 ```{r}
@@ -169,6 +171,8 @@ tree_last_fit <- last_fit(
 
 collect_metrics(tree_last_fit)
 ```
+
+The best cross-validated classification tree uses `tree_depth = 3`, `cost_complexity = 1e-05` and `min_n = 10`, showing a 5-fold cross validation of `mn_log_loss = 0.6499697`. Fitting it to the 30% test set gives a `mn_log_loss = 0.6518705`, accuracy of 62.3247% and ROC AUC of 0.6232593. As the test log-loss is close to the cross validation estimate, the classification tree generalizes cleanly.
 
 # Random Forest Model
 
@@ -221,7 +225,9 @@ autoplot(rf_res, metric = "mn_log_loss") +
        Across mtry and min_n")
 ```
 
-Finding the best random forest tuning configuration, finalizing best random forest workflow, evaluating on 30% test set
+From the plot, we can see that the lower `mtry` is, the better the `mn_log_loss` value is. However, as `mtry` increases, increasing the minimal node size helps lower the `mn_log_loss` value.
+
+Now I will find the best random forest tuning configuration, finalize best random forest workflow, and evaluate on the 30% test set
 
 ```{r}
 #Show best 5 random forest configurations and choose the best
@@ -240,7 +246,10 @@ rf_final_fit <- last_fit(
 collect_metrics(rf_final_fit)
 ```
 
+Using 5-fold cross validation, smaller `mtry` values are clearly better, as the 5 best random forest configurations all have `mtry ≤ 2`. Using `mtry=1` and `min_n = 50` gives the best (lowest) cross validation log-loss `0.6486661`. As shot outcomes are noisy, using maximum tree decorrelation and larger terminal nodes prevents the forest from memorizing noise and produces smoother probabilities. Applying it the the 30% test set gives `mn_log_loss = 0.6480941`, accuracy = 62.21683% and ROC AUC of 0.6410949.    
+
 Plotting variable importance based on fitted random forest
+
 ```{r}
 #Extract impurity based variable importance
 rf_engine <- extract_fit_engine(rf_final_fit)
@@ -258,6 +267,8 @@ tibble(
   theme_minimal()
 ```
 
+We can clearly see that `ShotDist` and `ShotType` are the two strongest predictors for whether a shot goes in or not, while state-of-the-game predictors are much weaker predictors.
+
 # Final Model Selection and Refitting
 
 Comparing the best tuned Classification Tree and Random Forest on the 30% test set across tracked metrics
@@ -269,5 +280,21 @@ comparison_tbl <- bind_rows(
   collect_metrics(rf_final_fit) %>% mutate(Model = "Random Forest")
 ) %>%
   select(Model, .metric, .estimate) %>%
+  pivot_wider(names_from = .metric, values_from = .estimate)
+
+comparison_tbl
+```
+
+Even though the accuracy of both models is almsot identical, as the Random Forest Model has a lower `mn_log_loss` value, which is my primary metric, I can declare it the better model and fit it to the full dataset.
+
+```{r}
+final_model <- fit(rf_final_wf, data = nba_model_data)
+final_model
+```
+
+Now I am saving the bundled model so my `API.R` file can load it inside Docker.
+
+```{r}
+saveRDS(bundle(final_model), "final_model_bundle.rds")
 ```
 
