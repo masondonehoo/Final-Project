@@ -1,4 +1,4 @@
-FROM rstudio/plumber
+FROM --platform=linux/amd64 rstudio/plumber
 
 # System dependencies for plumber, tidyverse, and tidymodels
 RUN apt-get update -qq && apt-get install -y \
